@@ -597,6 +597,8 @@
     "smaHint": "Simple moving average of daily closes. Fires when the price crosses it; checked every 5 minutes, expires after 90 days.",
     "createdSma": "Alert set: {symbol} crosses {condition, select, ABOVE {above} other {below}} SMA {period} ({price})",
     "smaNoHistory": "Not enough price history for SMA {period}",
+    "noQuote": "No current price for {symbol}, so this alert could never fire. The ticker may be delisted.",
+    "quoteUnavailable": "Couldn’t load the current price. Try again in a moment.",
     "smaHistoryUnavailable": "Couldn’t load the price history. Try again in a moment."
   },
   "NewsList": {

@@ -86,7 +86,11 @@ export default function CreateAlertModal({ symbol, currentPrice, currency = 'USD
                 }
                 toast.success(t('createdSma', { symbol, condition, period: smaPeriod, price: formatPrice(alert.targetPrice, currency) }));
             } else {
-                await createAlert({ symbol, targetPrice: target, condition });
+                const alert = await createAlert({ symbol, targetPrice: target, condition });
+                if ('error' in alert) {
+                    toast.error(alert.error === 'noQuote' ? t('noQuote', { symbol }) : t('quoteUnavailable'));
+                    return;
+                }
                 toast.success(t('created', { symbol, condition, price: formatPrice(target, currency) }));
             }
             setOpen(false);

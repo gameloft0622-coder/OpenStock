@@ -14,11 +14,13 @@ const flags = { alertsEnabled: true };
 vi.mock('@/lib/market-data', () => ({ get alertsEnabled() { return flags.alertsEnabled; } }));
 
 const findOneAndDelete = vi.fn();
+const find = vi.fn();
 const create = vi.fn();
 const countDocuments = vi.fn().mockResolvedValue(0);
 vi.mock('@/database/models/alert.model', () => ({
     alertModel: () => ({
         findOneAndDelete: (...args: unknown[]) => findOneAndDelete(...args),
+        find: (...args: unknown[]) => find(...args),
         create: (...args: unknown[]) => create(...args),
         countDocuments: (...args: unknown[]) => countDocuments(...args),
     }),
@@ -35,7 +37,7 @@ vi.mock('@/lib/sma', async (importOriginal) => ({
     getDailyCloses: (...args: unknown[]) => getDailyCloses(...args),
 }));
 
-import { createAlert, deleteAlert } from '@/lib/actions/alert.actions';
+import { createAlert, deleteAlert, getUserAlerts } from '@/lib/actions/alert.actions';
 
 describe('alert actions are scoped to the session user', () => {
     beforeEach(() => {
@@ -43,6 +45,7 @@ describe('alert actions are scoped to the session user', () => {
         requireUserId.mockResolvedValue('user-123');
         findOneAndDelete.mockResolvedValue({ _id: 'alert-1', userId: 'user-123' });
         create.mockImplementation(async (doc: unknown) => doc);
+        getQuote.mockResolvedValue({ c: 150 });
     });
 
     it('caps active alerts per user, counting only that user’s', async () => {
@@ -95,6 +98,7 @@ describe('createAlert validates untrusted input', () => {
         vi.clearAllMocks();
         requireUserId.mockResolvedValue('user-123');
         create.mockImplementation(async (doc: unknown) => doc);
+        getQuote.mockResolvedValue({ c: 150 });
     });
 
     it('rejects symbols that could carry markup into alert emails', async () => {
@@ -185,5 +189,33 @@ describe('createAlert starts an SMA alert from the checker’s price', () => {
         getQuote.mockResolvedValue(null);
         await createAlert({ symbol: 'AAPL', condition: 'ABOVE', target: 'SMA', smaPeriod: 50 });
         expect(create).toHaveBeenCalledWith(expect.objectContaining({ lastSide: 'ABOVE' }));
+    });
+});
+
+describe('fixed-price alerts need a live quote', () => {
+    beforeEach(() => {
+        vi.clearAllMocks();
+        requireUserId.mockResolvedValue('user-123');
+        create.mockImplementation(async (doc: unknown) => doc);
+    });
+
+    it('refuses a ticker Finnhub prices at 0 (dead or delisted), since it could never fire', async () => {
+        getQuote.mockResolvedValue({ c: 0 });
+        await expect(createAlert({ symbol: 'DEAD', targetPrice: 5, condition: 'ABOVE' })).resolves.toEqual({ error: 'noQuote' });
+        expect(create).not.toHaveBeenCalled();
+    });
+
+    it('asks to retry when the quote could not be fetched', async () => {
+        getQuote.mockResolvedValue(null);
+        await expect(createAlert({ symbol: 'AAPL', targetPrice: 5, condition: 'ABOVE' })).resolves.toEqual({ error: 'quoteUnavailable' });
+        expect(create).not.toHaveBeenCalled();
+    });
+});
+
+describe('getUserAlerts', () => {
+    it('throws on a database error instead of returning an empty list that looks like deleted alerts', async () => {
+        requireUserId.mockResolvedValue('user-123');
+        find.mockImplementation(() => { throw new Error('db down'); });
+        await expect(getUserAlerts()).rejects.toThrow('Failed to load alerts');
     });
 });

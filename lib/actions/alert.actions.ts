@@ -62,6 +62,11 @@ export async function createAlert(params: {
         // side the price starts on; Yahoo's price (up to an hour old) only when Finnhub has none
         const price = quote?.c && quote.c > 0 ? quote.c : daily.price;
         smaFields = { target: 'SMA', smaPeriod: params.smaPeriod, targetPrice: average, lastSide: price ? sideOf(price, average) ?? undefined : undefined };
+    } else {
+        // Finnhub prices a dead or delisted ticker at c:0; such an alert could never fire
+        const quote = await getQuote(symbol);
+        if (!quote) return { error: 'quoteUnavailable' as const };
+        if (!(quote.c && quote.c > 0)) return { error: 'noQuote' as const };
     }
 
     try {
@@ -82,8 +87,9 @@ export async function getUserAlerts() {
         const alerts = await alertModel(await connectToDatabase()).find({ userId }).sort({ createdAt: -1 });
         return JSON.parse(JSON.stringify(alerts));
     } catch (error) {
+        // Thrown, not []: an empty list would look like the alerts were deleted, and users would recreate them
         console.error('Error fetching alerts:', error);
-        return [];
+        throw new Error('Failed to load alerts');
     }
 }
 
