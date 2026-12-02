@@ -7,6 +7,8 @@ const requireUserId = vi.fn();
 vi.mock('@/lib/better-auth/auth', () => ({ requireUserId: () => requireUserId(), requireUserIdForRead: () => requireUserId() }));
 vi.mock('next/cache', () => ({ revalidatePath: vi.fn() }));
 vi.mock('@/database/mongoose', () => ({ connectToDatabase: vi.fn().mockResolvedValue({}) }));
+const isRateLimited = vi.fn().mockResolvedValue(false);
+vi.mock('@/lib/rate-limit', () => ({ isRateLimited: (...args: unknown[]) => isRateLimited(...args) }));
 // Alerts are an OpenStock Cloud feature; most tests run with it on
 const flags = { alertsEnabled: true };
 vi.mock('@/lib/market-data', () => ({ get alertsEnabled() { return flags.alertsEnabled; } }));

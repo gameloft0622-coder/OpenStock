@@ -260,6 +260,10 @@ export const checkStockAlertsHandler = async ({ step }: { step: { run: <T>(id: s
                 console.error(`Failed to fetch price for ${sym}`, e);
             }
         }
+        // getQuote returns null on any error, so a Finnhub outage or a bad key must not look like "nothing triggered"
+        const missing = symbols.filter((s) => !priceMap[s as string]);
+        if (missing.length > 0) console.error(`Alert check: no price for ${missing.length}/${symbols.length} symbols: ${missing.join(', ')}`);
+        if (missing.length === symbols.length) throw new Error(`Alert check: no price for any of ${symbols.length} symbols (Finnhub down or key invalid?)`);
         return priceMap;
     });
 
@@ -282,6 +286,8 @@ export const checkStockAlertsHandler = async ({ step }: { step: { run: <T>(id: s
     const triggeredAlerts: TriggeredAlert[] = [];
     // Where each SMA alert's price sits now, saved so the next run can tell a cross from a level
     const smaUpdates: { id: string; lastSide?: 'ABOVE' | 'BELOW'; average: number }[] = [];
+    // SMA alerts that couldn't be checked this run; logged so an alert that stays active but never checks is visible
+    const smaSkipped: string[] = [];
 
     for (const alert of alerts) {
         const currentPrice = prices[alert.symbol];
@@ -290,7 +296,10 @@ export const checkStockAlertsHandler = async ({ step }: { step: { run: <T>(id: s
         if (alert.target === 'SMA') {
             const closes = (closesBySymbol as Record<string, number[]>)[alert.symbol];
             const average = closes && alert.smaPeriod ? sma(closes, alert.smaPeriod) : null;
-            if (average === null) continue;
+            if (average === null) {
+                smaSkipped.push(`${alert._id} (${alert.symbol} SMA ${alert.smaPeriod}: ${closes ? `${closes.length} closes` : 'Yahoo unreachable'})`);
+                continue;
+            }
             if (hasCrossed(alert.condition, alert.lastSide, currentPrice, average)) {
                 triggeredAlerts.push({ alert, currentPrice, average });
             } else {
@@ -315,20 +324,7 @@ export const checkStockAlertsHandler = async ({ step }: { step: { run: <T>(id: s
         }
     }
 
-    // Only alerts whose side or average changed are written: the average moves once a day
-    if (smaUpdates.length > 0) {
-        await step.run('save-sma-state', async () => {
-            const { connectToDatabase } = await import("@/database/mongoose");
-            const { alertModel } = await import("@/database/models/alert.model");
-            const Alert = alertModel(await connectToDatabase());
-            await Alert.bulkWrite(smaUpdates.map(({ id, lastSide, average }) => ({
-                updateOne: {
-                    filter: { _id: id, active: true, triggered: false },
-                    update: { $set: { targetPrice: average, ...(lastSide ? { lastSide } : {}) } },
-                },
-            })));
-        });
-    }
+    if (smaSkipped.length > 0) console.warn(`Alert check: skipped ${smaSkipped.length} SMA alerts: ${smaSkipped.join(', ')}`);
 
     // Step 5: Email the alert owner, then mark triggered
     if (triggeredAlerts.length > 0) {
@@ -349,7 +345,9 @@ export const checkStockAlertsHandler = async ({ step }: { step: { run: <T>(id: s
                     { $set: { triggered: true, active: false, ...(average !== undefined ? { targetPrice: average } : {}) } },
                 );
                 if (!claimed) continue;
-                const release = () => Alert.findByIdAndUpdate(alert._id, { triggered: false, active: true }).catch(() => {});
+                const release = () => Alert.findByIdAndUpdate(alert._id, { triggered: false, active: true }).catch((e) => {
+                    console.error(`❌ Could not release alert ${alert._id} (${alert.symbol}): it stays closed and no email was sent`, e);
+                });
 
                 console.log(`🚀 ALERT FIRED: ${alert.symbol} is ${currentPrice} (${alert.condition} ${average !== undefined ? `SMA ${alert.smaPeriod} ${average}` : alert.targetPrice})`);
 
@@ -382,6 +380,22 @@ export const checkStockAlertsHandler = async ({ step }: { step: { run: <T>(id: s
                     console.error(`❌ Failed to process alert ${alert._id} (${alert.symbol}); will retry next run`, error);
                 }
             }
+        });
+    }
+
+    // Only alerts whose side or average changed are written: the average moves once a day.
+    // Saved after the emails: a failed write must not stop triggered alerts from being sent
+    if (smaUpdates.length > 0) {
+        await step.run('save-sma-state', async () => {
+            const { connectToDatabase } = await import("@/database/mongoose");
+            const { alertModel } = await import("@/database/models/alert.model");
+            const Alert = alertModel(await connectToDatabase());
+            await Alert.bulkWrite(smaUpdates.map(({ id, lastSide, average }) => ({
+                updateOne: {
+                    filter: { _id: id, active: true, triggered: false },
+                    update: { $set: { targetPrice: average, ...(lastSide ? { lastSide } : {}) } },
+                },
+            })));
         });
     }
 

@@ -8,6 +8,7 @@ import { hasFinnhubQuotes } from '@/lib/markets';
 import { alertsEnabled } from '@/lib/market-data';
 import { getDailyCloses, isSmaPeriod, sideOf, sma } from '@/lib/sma';
 import { getQuote } from '@/lib/actions/finnhub.actions';
+import { isRateLimited } from '@/lib/rate-limit';
 
 // A ticker (AAPL, BRK.B) or a Binance pair. Anything else, including markup, is rejected:
 // the symbol ends up in alert emails.
@@ -38,6 +39,9 @@ export async function createAlert(params: {
     const isSma = params.target === 'SMA';
     if (!isSma && (!Number.isFinite(targetPrice) || targetPrice <= 0)) throw new Error('Target price must be a positive number');
     if (isSma && !isSmaPeriod(params.smaPeriod)) throw new Error('Invalid moving average period');
+
+    // Each SMA alert costs a Finnhub and a Yahoo request, so create/delete loops would drain the shared quota
+    if (await isRateLimited(`alert:create:${userId}`, 20, 60)) throw new Error('Too many alerts created, try again in a minute');
 
     const db = await connectToDatabase();
     const Alert = alertModel(db);

@@ -57,6 +57,21 @@ describe('alert checker', () => {
         sendStockAlertEmail.mockResolvedValue({ status: 'sent' });
     });
 
+    it('fails the run when no symbol could be priced, instead of reporting nothing triggered', async () => {
+        stored = [smaAlert({ target: 'PRICE', targetPrice: 50 })];
+        // no quote for AAPL: Finnhub down or key invalid
+
+        await expect(checkStockAlertsHandler({ step })).rejects.toThrow(/no price for any of 1 symbols/);
+        expect(sendStockAlertEmail).not.toHaveBeenCalled();
+    });
+
+    it('still checks the symbols it could price when only some quotes fail', async () => {
+        stored = [smaAlert({ target: 'PRICE', targetPrice: 50 }), smaAlert({ _id: 'a2', symbol: 'MSFT', target: 'PRICE', targetPrice: 50 })];
+        quotes.AAPL = 103;
+
+        await expect(checkStockAlertsHandler({ step })).resolves.toEqual({ processed: 2, triggered: 1 });
+    });
+
     it('fires an SMA alert when the price crosses the average, and says so in the email', async () => {
         stored = [smaAlert({ lastSide: 'BELOW' })];
         quotes.AAPL = 103;

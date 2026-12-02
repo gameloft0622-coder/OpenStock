@@ -1,4 +1,4 @@
-'use server';
+// Not 'use server': only server code calls this, and a 'use server' export is a public endpoint anyone can loop.
 
 import { QUOTE_TTL_SECONDS } from '@/lib/market-data';
 import { dailyQuoteFromChart, normalizeYahooSymbol, yahooCurrency, type YahooDailyQuote } from '@/lib/yahoo';

@@ -1,4 +1,4 @@
-'use server';
+// Not 'use server': only server code calls this, and a 'use server' export is a public endpoint anyone can loop.
 
 import {
     buildStockSentimentInsights,
