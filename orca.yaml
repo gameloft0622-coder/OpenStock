@@ -1,0 +1,14 @@
+# Orca (https://github.com/stablyai/orca) project defaults for new worktrees.
+# Spec: https://orca.dev/docs/model/orca-yaml  — PC installer: scripts/setup_orca.py
+scripts:
+  setup: |
+    npm ci
+    node scripts/check-env.mjs || echo "check-env reported issues; see .env.example"
+setupAgentStartupPolicy: wait-for-setup
+defaultTabs:
+  - title: Agent
+  - title: Dev server
+    command: npm run dev
+    color: "#47d9bb"
+  - title: Tests
+    command: npm test

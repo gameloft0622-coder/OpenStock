@@ -48,8 +48,10 @@ export async function addToWatchlist(symbol: string, company: string) {
 
 export async function removeFromWatchlist(symbol: string) {
     const userId = await requireUserId();
+    const ticker = String(symbol ?? '').trim().toUpperCase();
+    if (!SYMBOL_PATTERN.test(ticker)) throw new Error('Invalid symbol');
     try {
-        await watchlistModel(await connectToDatabase()).findOneAndDelete({ userId, symbol: symbol.toUpperCase() });
+        await watchlistModel(await connectToDatabase()).findOneAndDelete({ userId, symbol: ticker });
         revalidatePath('/', 'layout'); // sidebar lists the watchlist on every page
         return { success: true };
     } catch (error) {
@@ -72,8 +74,10 @@ export async function getUserWatchlist() {
 // Check if a symbol is in the user's watchlist
 export async function isStockInWatchlist(symbol: string) {
     const userId = await requireUserIdForRead();
+    const ticker = String(symbol ?? '').trim().toUpperCase();
+    if (!SYMBOL_PATTERN.test(ticker)) return false;
     try {
-        const item = await watchlistModel(await connectToDatabase()).findOne({ userId, symbol: symbol.toUpperCase() });
+        const item = await watchlistModel(await connectToDatabase()).findOne({ userId, symbol: ticker });
         return !!item;
     } catch (error) {
         console.error('Error checking watchlist status:', error);

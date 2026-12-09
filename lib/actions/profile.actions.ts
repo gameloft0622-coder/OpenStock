@@ -2,7 +2,8 @@
 
 import { headers } from "next/headers";
 import { revalidatePath } from "next/cache";
-import { auth } from "@/lib/better-auth/auth";
+import { auth, requireUserId } from "@/lib/better-auth/auth";
+import { isRateLimited } from "@/lib/rate-limit";
 import { getTranslations } from "next-intl/server";
 import { INVESTMENT_GOALS, PREFERRED_INDUSTRIES, RISK_TOLERANCE_OPTIONS } from "@/lib/constants";
 
@@ -48,6 +49,13 @@ export async function updateProfile(input: ProfileInput) {
 }
 
 export async function changePassword({ currentPassword, newPassword }: { currentPassword: string; newPassword: string }) {
+    // Better Auth's limiter skips auth.api calls, so without this a stolen session cookie could guess the current
+    // password without limit, then change it and revoke every other session (the owner's included).
+    const userId = await requireUserId();
+    if (await isRateLimited(`password-change:user:${userId}`, 5, 15 * 60)) {
+        const t = await getTranslations('Errors');
+        return { success: false, error: t('tooManyAttempts') };
+    }
     try {
         await auth.api.changePassword({
             headers: await headers(),

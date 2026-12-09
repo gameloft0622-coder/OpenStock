@@ -86,6 +86,8 @@ export async function getUserAlerts() {
 // Delete an alert
 export async function deleteAlert(alertId: string) {
     const userId = await requireUserId();
+    // Server actions accept objects too: a filter like { $ne: null } would match an arbitrary alert of the caller
+    if (typeof alertId !== 'string' || !/^[a-f\d]{24}$/i.test(alertId)) throw new Error('Invalid alert id');
     try {
         await alertModel(await connectToDatabase()).findOneAndDelete({ _id: alertId, userId });
         revalidatePath('/watchlist');

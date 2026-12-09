@@ -51,20 +51,26 @@ describe('alert actions are scoped to the session user', () => {
     });
 
     it('deletes the user’s own alert', async () => {
-        await expect(deleteAlert('alert-1')).resolves.toEqual({ success: true });
-        expect(findOneAndDelete).toHaveBeenCalledWith({ _id: 'alert-1', userId: 'user-123' });
+        await expect(deleteAlert('64b7f0c2a1d3e4f5a6b7c8d9')).resolves.toEqual({ success: true });
+        expect(findOneAndDelete).toHaveBeenCalledWith({ _id: '64b7f0c2a1d3e4f5a6b7c8d9', userId: 'user-123' });
     });
 
     it('rejects signed-out calls before touching the database', async () => {
         requireUserId.mockRejectedValue(new Error('Unauthorized'));
-        await expect(deleteAlert('alert-1')).rejects.toThrow('Unauthorized');
+        await expect(deleteAlert('64b7f0c2a1d3e4f5a6b7c8d9')).rejects.toThrow('Unauthorized');
         expect(findOneAndDelete).not.toHaveBeenCalled();
     });
 
     it('cannot delete another user’s alert: the query always carries the session user', async () => {
         findOneAndDelete.mockResolvedValue(null); // someone else's alert matches nothing
-        await deleteAlert('alert-of-someone-else');
-        expect(findOneAndDelete).toHaveBeenCalledWith({ _id: 'alert-of-someone-else', userId: 'user-123' });
+        await deleteAlert('64b7f0c2a1d3e4f5a6b7c8e0');
+        expect(findOneAndDelete).toHaveBeenCalledWith({ _id: '64b7f0c2a1d3e4f5a6b7c8e0', userId: 'user-123' });
+    });
+
+    it('rejects a non-ObjectId id, so a query operator cannot pick an arbitrary alert', async () => {
+        await expect(deleteAlert({ $ne: null } as never)).rejects.toThrow('Invalid alert id');
+        await expect(deleteAlert('not-an-id')).rejects.toThrow('Invalid alert id');
+        expect(findOneAndDelete).not.toHaveBeenCalled();
     });
 
     it('creates alerts for the session user, ignoring any userId sent by the client', async () => {

@@ -141,6 +141,11 @@ export const requestPasswordResetEmail =async ({ email }: { email: string }) => 
 export const resetPasswordWithToken = async (
     { token, newPassword }: { token: string; newPassword: string }
 ) => {
+    // Unthrottled, every request is a free guess at a live reset token
+    if (await isClientRateLimited('reset-token', 20, 15 * 60)) {
+        const t = await getTranslations('Errors');
+        return { success: false, error: t('tooManyAttempts') };
+    }
     try {
         await auth.api.resetPassword({
             body: {

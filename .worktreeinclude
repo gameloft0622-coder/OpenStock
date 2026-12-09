@@ -1,0 +1,3 @@
+# Gitignored files Orca copies into each new worktree (one literal path per line).
+.env
+.env.local
