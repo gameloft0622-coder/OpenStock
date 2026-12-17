@@ -1,0 +1,59 @@
+# Copy to config.toml and edit. Every key is optional; these are the defaults.
+
+[model]
+provider = "ollama"            # ollama | openai | anthropic
+model = "qwen3-vl:8b"          # any vision model the provider serves
+base_url = ""                  # "" = provider default (Ollama: http://localhost:11434)
+api_key_env = ""               # env var holding the key (openai: OPENAI_API_KEY by default)
+coordinate_space = "auto"      # auto | pixel | norm1000  (auto: qwen3* -> norm1000, others -> pixel)
+max_image_edge = 0             # 0 = provider default (1280 for ollama/openai; Claude's own limit)
+timeout_s = 90
+num_ctx = 8192                 # Ollama context window
+keep_alive = "30m"             # keep the model loaded in VRAM between requests
+json_mode = true               # openai: send response_format=json_object
+effort = "low"                 # anthropic: low keeps latency down
+fallbacks = "default"          # anthropic: server-side refusal fallback ("" to disable)
+
+# Claude instead of local:
+#   provider = "anthropic"
+#   model = "claude-opus-5-5"
+# OpenRouter / LM Studio / vLLM / OpenAI:
+#   provider = "openai"
+#   base_url = "https://openrouter.ai/api/v1"
+#   api_key_env = "OPENROUTER_API_KEY"
+#   model = "<vision model id>"
+#   coordinate_space = "norm1000"   # only for Qwen3-VL models; others use pixel
+
+[speech]
+whisper_model = "base"         # tiny/base/small/medium/large-v3 ("small" or larger with a GPU)
+language = ""                  # "" = auto-detect; "en", "zh", ... is faster and more accurate
+device = "auto"                # auto | cpu | cuda  (use "cpu" if CUDA libraries are missing)
+compute_type = "default"       # int8 is fastest on CPU, float16 on GPU
+input_device = ""              # "" = default mic; index or name from `freefall --list-mics`
+vad_threshold = 0.0            # 0 = calibrate from room noise at startup
+end_silence_ms = 700           # this much silence ends a request
+partial_interval_ms = 450      # re-transcribe this often while you talk
+max_utterance_s = 30
+final_beam_size = 5
+
+[speculation]
+enabled = true
+min_words = 3                  # speculate once this many words are heard (CJK: characters)
+min_confidence = 0.75          # model confidence needed to act before you finish
+speculative_actions = ["open_url", "launch_app", "scroll", "move", "wait"]
+commit_max_extra_words = 2     # final transcript may add this many words and reuse the plan
+commit_similarity = 0.9
+
+[safety]
+dry_run = false
+confirm_destructive = true     # ask (by voice) before delete/send/close-type actions
+confirm_timeout_s = 12
+kill_hotkey = "<ctrl>+<alt>+k" # pynput syntax
+mute_hotkey = "<ctrl>+<alt>+m"
+max_steps = 8                  # screenshot -> plan -> act rounds per request
+action_delay_s = 0.15
+settle_s = 0.8                 # wait for the UI before the next screenshot
+
+[screen]
+monitor = 1                    # 1 = primary monitor
+jpeg_quality = 75
